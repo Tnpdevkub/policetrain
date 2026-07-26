@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Police cadet Tracking — ระบบติดตามการฝึก นสต.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto Sans Thai:wght@500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+:root{
+  --navy-950:#060a14;
+  --navy-900:#0a0f1c;
+  --navy-800:#0e1524;
+  --navy-700:#141d31;
+  --navy-600:#1b2740;
+  --mil-green:#3f6b4a;
+  --mil-green-lt:#5c9468;
+  --mil-green-glow:#7fd99a;
+  --blue-500:#3b82f6;
+  --blue-700:#1e40af;
+  --amber:#e8a33d;
+  --red:#e2554a;
+  --gray-300:#a7b0c0;
+  --gray-400:#7c8699;
+  --gray-500:#5b6478;
+  --line:rgba(255,255,255,0.08);
+  --glass:rgba(20,29,49,0.55);
+  --glass-brd:rgba(255,255,255,0.09);
+  --font-display:'Noto Sans Thai',sans-serif;
+  --font-body:'Noto Sans Thai','Noto Sans Thai',sans-serif;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{
+  font-family:var(--font-body);
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(63,107,74,0.25), transparent 60%),
+    radial-gradient(1000px 500px at -10% 10%, rgba(59,130,246,0.12), transparent 55%),
+    linear-gradient(180deg,var(--navy-950),var(--navy-900) 40%, #050810 100%);
+  color:#e7ecf5;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+/* scanline / grid texture */
+body::before{
+  content:"";
+  position:fixed; inset:0; pointer-events:none; z-index:0;
+  background-image:
+    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+  background-size:42px 42px;
+  mask-image:radial-gradient(1200px 800px at 50% 0%, black, transparent 80%);
+}
+::-webkit-scrollbar{width:8px; height:8px;}
+::-webkit-scrollbar-thumb{background:var(--navy-600); border-radius:8px;}
+::-webkit-scrollbar-track{background:transparent;}
+
+.app{display:flex; min-height:100vh; position:relative; z-index:1;}
+
+/* ---------- SIDEBAR ---------- */
+.sidebar{
+  width:236px; flex-shrink:0;
+  background:linear-gradient(180deg, rgba(10,15,28,0.9), rgba(6,10,20,0.95));
+  border-right:1px solid var(--line);
+  padding:22px 14px;
+  position:sticky; top:0; height:100vh;
+  display:flex; flex-direction:column; gap:6px;
+  backdrop-filter:blur(10px);
+  z-index:20;
+  transition:transform .3s ease;
+}
+.brand{display:flex; align-items:center; gap:10px; padding:6px 10px 22px;}
+.brand-mark{
+  width:38px; height:38px; border-radius:10px;
+  background:linear-gradient(135deg,var(--mil-green),var(--blue-700));
+  display:flex; align-items:center; justify-content:center;
+  font-family:var(--font-display); font-weight:700; font-size:16px;
+  box-shadow:0 0 0 1px rgba(255,255,255,0.12), 0 6px 18px rgba(63,107,74,0.4);
+}
+.brand-txt .t1{font-family:var(--font-display); font-weight:700; font-size:16px; letter-spacing:1.5px; line-height:1;}
+.brand-txt .t2{font-size:10.5px; color:var(--gray-400); letter-spacing:.5px; margin-top:3px;}
+
+.navgroup{margin-top:10px; display:flex; flex-direction:column; gap:3px;}
+.navlabel{font-size:10px; color:var(--gray-500); letter-spacing:2px; padding:14px 12px 6px; font-family:var(--font-display); font-weight:600;}
+.navitem{
+  display:flex; align-items:center; gap:11px;
+  padding:10px 12px; border-radius:10px; cursor:pointer;
+  color:var(--gray-300); font-size:14.5px; font-weight:500;
+  border:1px solid transparent;
+  transition:.15s ease;
+  position:relative;
+}
+.navitem .ic{width:18px; text-align:center; font-size:15px; opacity:.85;}
+.navitem:hover{background:rgba(255,255,255,0.05); color:#fff;}
+.navitem.active{
+  background:linear-gradient(90deg, rgba(63,107,74,0.35), rgba(59,130,246,0.1));
+  border-color:rgba(127,217,154,0.25);
+  color:#fff;
+}
+.navitem.active::before{
+  content:""; position:absolute; left:-14px; top:50%; transform:translateY(-50%);
+  width:3px; height:60%; background:var(--mil-green-glow); border-radius:3px;
+  box-shadow:0 0 10px var(--mil-green-glow);
+}
+.sidebar-foot{margin-top:auto; padding:12px 10px; font-size:11px; color:var(--gray-500); border-top:1px solid var(--line);}
+.status-dot{display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--mil-green-glow); box-shadow:0 0 6px var(--mil-green-glow); margin-right:6px; animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* ---------- MAIN ---------- */
+.main{flex:1; min-width:0; padding:22px 28px 60px;}
+.topbar{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:22px; flex-wrap:wrap;}
+.pagetitle .eyebrow{font-family:var(--font-display); font-size:11px; letter-spacing:3px; color:var(--mil-green-glow); font-weight:600;}
+.pagetitle h1{font-family:var(--font-display); font-size:26px; font-weight:700; letter-spacing:.5px; margin-top:2px;}
+.hamburger{display:none; background:var(--glass); border:1px solid var(--glass-brd); color:#fff; width:38px; height:38px; border-radius:10px; font-size:16px; cursor:pointer;}
+.topbar-right{display:flex; gap:10px; align-items:center;}
+.pill{
+  display:flex; align-items:center; gap:7px; padding:8px 14px; border-radius:999px;
+  background:var(--glass); border:1px solid var(--glass-brd); font-size:12.5px; color:var(--gray-300);
+  backdrop-filter:blur(8px);
+}
+.btn{
+  font-family:var(--font-body); border:none; cursor:pointer; border-radius:10px;
+  padding:10px 18px; font-size:14px; font-weight:600; transition:.15s ease;
+  display:inline-flex; align-items:center; gap:8px;
+}
+.btn-primary{background:linear-gradient(135deg,var(--mil-green-lt),var(--blue-700)); color:#fff; box-shadow:0 6px 18px rgba(63,107,74,0.35);}
+.btn-primary:hover{filter:brightness(1.12); transform:translateY(-1px);}
+.btn-ghost{background:var(--glass); color:var(--gray-300); border:1px solid var(--glass-brd);}
+.btn-ghost:hover{color:#fff; border-color:rgba(255,255,255,0.2);}
+.btn-danger{background:rgba(226,85,74,0.15); color:#ff9891; border:1px solid rgba(226,85,74,0.3);}
+.btn-danger:hover{background:rgba(226,85,74,0.28);}
+.btn-sm{padding:6px 12px; font-size:12.5px; border-radius:8px;}
+.btn:disabled{opacity:.4; cursor:not-allowed;}
+
+.page{display:none; animation:fadeUp .4s ease;}
+.page.active{display:block;}
+@keyframes fadeUp{from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);}}
+
+/* ---------- CARD / GLASS ---------- */
+.card{
+  background:var(--glass);
+  border:1px solid var(--glass-brd);
+  border-radius:16px;
+  padding:20px;
+  backdrop-filter:blur(14px);
+  position:relative;
+  overflow:hidden;
+}
+.card::before{
+  content:""; position:absolute; top:0; left:0; right:0; height:1px;
+  background:linear-gradient(90deg, transparent, rgba(255,255,255,0.25), transparent);
+}
+.card-hover{transition:.2s ease;}
+.card-hover:hover{transform:translateY(-3px); border-color:rgba(127,217,154,0.3); box-shadow:0 14px 30px rgba(0,0,0,0.35);}
+
+.grid{display:grid; gap:16px;}
+.grid-4{grid-template-columns:repeat(4,1fr);}
+.grid-3{grid-template-columns:repeat(3,1fr);}
+.grid-2{grid-template-columns:repeat(2,1fr);}
+@media(max-width:1200px){.grid-4{grid-template-columns:repeat(2,1fr);} .grid-3{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:640px){.grid-4,.grid-3,.grid-2{grid-template-columns:1fr;}}
+
+/* stat card */
+.stat-card{display:flex; flex-direction:column; gap:8px;}
+.stat-top{display:flex; align-items:center; justify-content:space-between;}
+.stat-ic{width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:17px; background:rgba(255,255,255,0.06); border:1px solid var(--glass-brd);}
+.stat-label{font-size:12px; color:var(--gray-400); font-weight:500;}
+.stat-value{font-family:var(--font-display); font-size:28px; font-weight:700; letter-spacing:.5px;}
+.stat-sub{font-size:11.5px; color:var(--gray-500);}
+.trend{font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:999px; display:inline-flex; align-items:center; gap:3px;}
+.trend.up{color:#8fe3ab; background:rgba(63,180,110,0.14);}
+.trend.down{color:#ff9891; background:rgba(226,85,74,0.14);}
+.trend.flat{color:var(--gray-400); background:rgba(255,255,255,0.06);}
+
+/* hero readiness */
+.hero{display:grid; grid-template-columns:280px 1fr; gap:22px; margin-bottom:18px;}
+@media(max-width:900px){.hero{grid-template-columns:1fr;}}
+.ring-wrap{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; padding:20px;}
+.ring-label{font-family:var(--font-display); font-size:11.5px; letter-spacing:2px; color:var(--gray-400);}
+.ring-value{font-family:var(--font-display); font-size:44px; font-weight:700;}
+.ring-grade{font-size:12.5px; color:var(--mil-green-glow); font-weight:600;}
+.hero-right{display:flex; flex-direction:column; gap:14px;}
+.hero-row{display:flex; gap:14px; flex-wrap:wrap;}
+.mini-stat{flex:1; min-width:130px; background:rgba(255,255,255,0.03); border:1px solid var(--glass-brd); border-radius:12px; padding:12px 14px;}
+.mini-stat .k{font-size:11px; color:var(--gray-400);}
+.mini-stat .v{font-family:var(--font-display); font-size:20px; font-weight:700; margin-top:3px;}
+.stars{color:var(--amber); letter-spacing:2px; font-size:15px;}
+
+.sectitle{font-family:var(--font-display); font-size:15px; font-weight:700; letter-spacing:.5px; margin-bottom:12px; display:flex; align-items:center; gap:8px;}
+.sectitle .bar{width:4px; height:16px; background:linear-gradient(180deg,var(--mil-green-glow),var(--blue-500)); border-radius:3px;}
+
+/* notification */
+.notif{display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:12px; font-size:13px; margin-bottom:10px; border:1px solid var(--glass-brd);}
+.notif.warn{background:rgba(232,163,61,0.1); border-color:rgba(232,163,61,0.3); color:#f3c778;}
+.notif.info{background:rgba(59,130,246,0.1); border-color:rgba(59,130,246,0.3); color:#8fb8fb;}
+.notif.good{background:rgba(63,180,110,0.1); border-color:rgba(63,180,110,0.3); color:#8fe3ab;}
+
+/* badges */
+.badge-row{display:flex; gap:12px; flex-wrap:wrap;}
+.badge{
+  width:88px; text-align:center; padding:12px 6px; border-radius:12px;
+  background:rgba(255,255,255,0.03); border:1px solid var(--glass-brd); font-size:11px; color:var(--gray-500);
+  transition:.2s;
+}
+.badge.unlocked{background:linear-gradient(160deg, rgba(63,107,74,0.35), rgba(59,130,246,0.12)); border-color:rgba(127,217,154,0.35); color:#fff;}
+.badge .bi{font-size:24px; display:block; margin-bottom:6px; filter:grayscale(1); opacity:.4;}
+.badge.unlocked .bi{filter:none; opacity:1;}
+
+/* forms */
+label{font-size:12.5px; color:var(--gray-400); font-weight:500; display:block; margin-bottom:6px;}
+input,select,textarea{
+  width:100%; background:rgba(255,255,255,0.04); border:1px solid var(--glass-brd); color:#fff;
+  padding:10px 12px; border-radius:10px; font-size:14px; font-family:var(--font-body); outline:none;
+  transition:.15s;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--mil-green-lt); background:rgba(255,255,255,0.07);}
+.field{margin-bottom:14px;}
+.field-row{display:flex; gap:10px;}
+.field-row .field{flex:1;}
+.form-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px 20px;}
+@media(max-width:700px){.form-grid{grid-template-columns:1fr;}}
+.test-card{background:rgba(255,255,255,0.025); border:1px solid var(--glass-brd); border-radius:14px; padding:16px;}
+.test-card h4{font-size:13.5px; margin-bottom:10px; display:flex; align-items:center; gap:8px; font-weight:600;}
+
+/* table */
+.table-wrap{overflow-x:auto;}
+table{width:100%; border-collapse:collapse; font-size:13.5px;}
+th{text-align:left; font-size:11px; color:var(--gray-400); letter-spacing:1px; text-transform:uppercase; padding:10px 12px; border-bottom:1px solid var(--line); font-weight:600;}
+td{padding:11px 12px; border-bottom:1px solid rgba(255,255,255,0.05); color:#e7ecf5;}
+tr:hover td{background:rgba(255,255,255,0.02);}
+.tag{padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600;}
+.tag.excellent{background:rgba(63,180,110,0.18); color:#8fe3ab;}
+.tag.good{background:rgba(59,130,246,0.18); color:#8fb8fb;}
+.tag.average{background:rgba(232,163,61,0.18); color:#f3c778;}
+.tag.improve{background:rgba(226,85,74,0.18); color:#ff9891;}
+.icon-btn{background:none; border:none; color:var(--gray-400); cursor:pointer; font-size:14px; padding:4px 6px; border-radius:6px;}
+.icon-btn:hover{color:#fff; background:rgba(255,255,255,0.08);}
+
+.toolbar{display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; align-items:center;}
+.toolbar input,.toolbar select{width:auto; min-width:150px;}
+.seg{display:inline-flex; background:rgba(255,255,255,0.04); border:1px solid var(--glass-brd); border-radius:10px; padding:3px; gap:3px;}
+.seg button{background:none; border:none; color:var(--gray-400); padding:7px 14px; border-radius:8px; font-size:12.5px; cursor:pointer; font-weight:600; font-family:var(--font-body);}
+.seg button.active{background:linear-gradient(135deg,var(--mil-green-lt),var(--blue-700)); color:#fff;}
+
+.chart-card{padding:18px;}
+.chart-box{position:relative; height:260px;}
+
+.empty{text-align:center; padding:40px 20px; color:var(--gray-500);}
+.empty .ei{font-size:34px; margin-bottom:10px; opacity:.5;}
+
+/* skeleton */
+.skeleton{background:linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.09) 37%, rgba(255,255,255,0.04) 63%); background-size:400% 100%; animation:shimmer 1.4s infinite; border-radius:10px;}
+@keyframes shimmer{0%{background-position:100% 0;}100%{background-position:0 0;}}
+
+/* modal */
+.modal-bg{position:fixed; inset:0; background:rgba(3,6,12,0.7); backdrop-filter:blur(3px); display:none; align-items:center; justify-content:center; z-index:100; padding:20px;}
+.modal-bg.show{display:flex;}
+.modal{width:100%; max-width:420px; background:var(--navy-800); border:1px solid var(--glass-brd); border-radius:16px; padding:22px; box-shadow:0 30px 60px rgba(0,0,0,0.5);}
+.modal h3{font-family:var(--font-display); font-size:18px; margin-bottom:14px;}
+.modal-actions{display:flex; gap:10px; justify-content:flex-end; margin-top:16px;}
+
+/* toast */
+.toast-wrap{position:fixed; top:20px; right:20px; z-index:200; display:flex; flex-direction:column; gap:10px;}
+.toast{background:var(--navy-800); border:1px solid var(--glass-brd); border-left:3px solid var(--mil-green-glow); padding:12px 16px; border-radius:10px; font-size:13.5px; min-width:220px; box-shadow:0 10px 30px rgba(0,0,0,0.4); animation:slideIn .3s ease;}
+.toast.err{border-left-color:var(--red);}
+@keyframes slideIn{from{opacity:0; transform:translateX(30px);} to{opacity:1; transform:translateX(0);}}
+
+.coach-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px;}
+.coach-card h4{font-family:var(--font-display); font-size:16px; margin-bottom:4px;}
+.coach-card .goal-line{font-size:12px; color:var(--gray-400); margin-bottom:12px;}
+.drill-list{list-style:none; display:flex; flex-direction:column; gap:7px;}
+.drill-list li{font-size:13px; color:var(--gray-300); padding-left:18px; position:relative;}
+.drill-list li::before{content:"▹"; position:absolute; left:0; color:var(--mil-green-glow);}
+
+.progress-bar-track{height:8px; background:rgba(255,255,255,0.06); border-radius:99px; overflow:hidden; margin-top:8px;}
+.progress-bar-fill{height:100%; border-radius:99px; background:linear-gradient(90deg,var(--mil-green-lt),var(--blue-500)); transition:width 1s cubic-bezier(.2,.8,.2,1);}
+
+.gauge-legend{display:flex; gap:14px; font-size:11.5px; color:var(--gray-400); flex-wrap:wrap; margin-top:10px;}
+.gauge-legend span{display:inline-flex; align-items:center; gap:5px;}
+.dot{width:8px; height:8px; border-radius:50%; display:inline-block;}
+
+@media(max-width:900px){
+  .sidebar{position:fixed; left:0; top:0; transform:translateX(-100%); z-index:50;}
+  .sidebar.open{transform:translateX(0);}
+  .hamburger{display:block;}
+  .main{padding:16px 16px 50px;}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark">น</div>
+      <div class="brand-txt">
+        <div class="t1">Police cadet Tracking</div>
+        <div class="t2">ระบบติดตามการฝึก นสต.</div>
+      </div>
+    </div>
+    <div class="navgroup" id="navgroup">
+      <div class="navitem" data-page="dashboard"><span class="ic">◈</span> Dashboard</div>
+      <div class="navitem" data-page="record"><span class="ic">✎</span> บันทึกผลการฝึก</div>
+      <div class="navitem" data-page="graph"><span class="ic">📈</span> กราฟ</div>
+      <div class="navitem" data-page="coach"><span class="ic">🎯</span> AI Coach</div>
+      <div class="navitem" data-page="history"><span class="ic">🗂</span> ประวัติ</div>
+      <div class="navitem" data-page="reports"><span class="ic">📋</span> รายงาน</div>
+      <div class="navitem" data-page="goals"><span class="ic">⚑</span> ตั้งค่าเป้าหมาย</div>
+    </div>
+    <div class="sidebar-foot"><span class="status-dot"></span>ข้อมูลบันทึกในเครื่องอัตโนมัติ</div>
+  </aside>
+
+  <main class="main">
+    <div class="topbar">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <button class="hamburger" id="hamburger">☰</button>
+        <div class="pagetitle">
+          <div class="eyebrow" id="pageEyebrow">TACTICAL FITNESS SYSTEM</div>
+          <h1 id="pageTitle">Dashboard</h1>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <div class="pill" id="examCountdown">⏱ ยังไม่ตั้งวันสอบ</div>
+        <button class="btn btn-primary" id="quickRecordBtn">＋ บันทึกวันนี้</button>
+      </div>
+    </div>
+
+    <!-- ============ DASHBOARD ============ -->
+    <section class="page" id="page-dashboard">
+      <div id="notifArea"></div>
+
+      <div class="hero">
+        <div class="card ring-wrap">
+          <svg id="readinessRing" width="200" height="200" viewBox="0 0 200 200">
+            <circle cx="100" cy="100" r="86" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="14"/>
+            <circle id="ringProgress" cx="100" cy="100" r="86" fill="none" stroke="url(#ringGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="540" stroke-dashoffset="540" transform="rotate(-90 100 100)"/>
+            <defs>
+              <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#7fd99a"/>
+                <stop offset="100%" stop-color="#3b82f6"/>
+              </linearGradient>
+            </defs>
+            <text x="100" y="94" text-anchor="middle" font-family="Noto Sans Thai" font-weight="700" font-size="40" fill="#fff" id="ringText">0%</text>
+            <text x="100" y="118" text-anchor="middle" font-family="Noto Sans Thai" font-size="12" fill="#7c8699">Overall Readiness</text>
+          </svg>
+          <div class="ring-grade" id="gradeText">Grade —</div>
+        </div>
+        <div class="hero-right">
+          <div class="hero-row">
+            <div class="mini-stat"><div class="k">ผู้ใช้งาน</div><div class="v" id="dUserName" style="font-size:16px;">นสต.</div></div>
+            <div class="mini-stat"><div class="k">เป้าหมายการสอบ</div><div class="v" id="dExamGoal" style="font-size:16px;">—</div></div>
+            <div class="mini-stat"><div class="k">ฝึกล่าสุด</div><div class="v" id="dLastTrain" style="font-size:16px;">—</div></div>
+          </div>
+          <div class="hero-row">
+            <div class="mini-stat"><div class="k">จำนวนวันที่ฝึก</div><div class="v" id="dTotalDays">0</div></div>
+            <div class="mini-stat"><div class="k">ฝึกต่อเนื่อง (Streak)</div><div class="v" id="dStreak">0 🔥</div></div>
+            <div class="mini-stat"><div class="k">Overall Score</div><div class="v" id="dScore">0</div></div>
+            <div class="mini-stat"><div class="k">Fitness Level</div><div class="v stars" id="dStars">☆☆☆☆☆</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sectitle"><span class="bar"></span>สรุปแต่ละรายการ</div>
+      <div class="grid grid-4" id="statCards" style="margin-bottom:22px;"></div>
+
+      <div class="grid" style="grid-template-columns:1.4fr 1fr; margin-bottom:22px;">
+        <div class="card chart-card">
+          <div class="sectitle" style="margin-bottom:14px;"><span class="bar"></span>แนวโน้มคะแนนรวม (Overall Score)</div>
+          <div class="chart-box"><canvas id="overallTrendChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="sectitle" style="margin-bottom:14px;"><span class="bar"></span>Achievements</div>
+          <div class="badge-row" id="badgeRow"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ RECORD ============ -->
+    <section class="page" id="page-record">
+      <div class="card" style="margin-bottom:20px;">
+        <div class="sectitle"><span class="bar"></span>บันทึกผลการฝึกวันนี้</div>
+        <div class="field" style="max-width:220px;">
+          <label>วันที่ฝึก</label>
+          <input type="date" id="recordDate">
+        </div>
+        <div class="form-grid" id="testInputs"></div>
+        <div style="display:flex; gap:10px; margin-top:18px;">
+          <button class="btn btn-primary" id="saveRecordBtn">💾 บันทึกผลการฝึก</button>
+          <button class="btn btn-ghost" id="clearRecordBtn">ล้างฟอร์ม</button>
+        </div>
+      </div>
+      <div class="card" id="autoAnalysisCard" style="display:none;"></div>
+    </section>
+
+    <!-- ============ GRAPH ============ -->
+    <section class="page" id="page-graph">
+      <div class="toolbar">
+        <div class="seg" id="graphTestSeg"></div>
+        <div class="seg" id="graphRangeSeg">
+          <button data-range="daily" class="active">Daily</button>
+          <button data-range="weekly">Weekly</button>
+          <button data-range="monthly">Monthly</button>
+        </div>
+      </div>
+      <div class="card chart-card">
+        <div class="chart-box" style="height:340px;"><canvas id="mainGraphChart"></canvas></div>
+      </div>
+      <div class="grid grid-4" style="margin-top:18px;" id="graphStats"></div>
+    </section>
+
+    <!-- ============ AI COACH ============ -->
+    <section class="page" id="page-coach">
+      <div class="notif info" style="margin-bottom:18px;" id="coachSummary">กำลังวิเคราะห์ข้อมูลการฝึกของคุณ...</div>
+      <div class="coach-grid" id="coachGrid"></div>
+    </section>
+
+    <!-- ============ HISTORY ============ -->
+    <section class="page" id="page-history">
+      <div class="card">
+        <div class="toolbar">
+          <input type="text" id="historySearch" placeholder="🔍 ค้นหาตามวันที่...">
+          <select id="historyMonthFilter"><option value="">ทุกเดือน</option></select>
+          <button class="btn btn-ghost btn-sm" id="exportCsvBtn">⬇ Export CSV</button>
+          <button class="btn btn-ghost btn-sm" id="exportPdfBtn">🖨 Export PDF</button>
+        </div>
+        <div class="table-wrap">
+          <table id="historyTable">
+            <thead><tr>
+              <th>วันที่</th><th>1000m</th><th>50m</th><th>ว่ายน้ำ 25m</th><th>เก็บของ</th><th>กระโดดไกล</th><th>คะแนนรวม</th><th></th>
+            </tr></thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ REPORTS ============ -->
+    <section class="page" id="page-reports">
+      <div class="grid grid-3" style="margin-bottom:20px;">
+        <div class="card stat-card"><div class="stat-label">Overall Readiness</div><div class="stat-value" id="repReadiness">0%</div></div>
+        <div class="card stat-card"><div class="stat-label">Overall Score</div><div class="stat-value" id="repScore">0</div></div>
+        <div class="card stat-card"><div class="stat-label">Grade</div><div class="stat-value" id="repGrade">—</div></div>
+      </div>
+      <div class="grid grid-2" style="margin-bottom:20px;">
+        <div class="card">
+          <div class="sectitle"><span class="bar"></span>จุดแข็ง (Strength)</div>
+          <ul class="drill-list" id="repStrength"></ul>
+        </div>
+        <div class="card">
+          <div class="sectitle"><span class="bar"></span>จุดที่ควรพัฒนา (Weakness)</div>
+          <ul class="drill-list" id="repWeakness"></ul>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:20px;">
+        <div class="sectitle"><span class="bar"></span>คำแนะนำ (Recommendation)</div>
+        <p id="repRecommend" style="font-size:13.5px; line-height:1.9; color:var(--gray-300);"></p>
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="sectitle"><span class="bar"></span>สรุปรายสัปดาห์</div>
+          <div id="repWeekly" style="font-size:13px; color:var(--gray-300); line-height:2;"></div>
+        </div>
+        <div class="card">
+          <div class="sectitle"><span class="bar"></span>สรุปรายเดือน</div>
+          <div id="repMonthly" style="font-size:13px; color:var(--gray-300); line-height:2;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ GOALS ============ -->
+    <section class="page" id="page-goals">
+      <div class="card" style="margin-bottom:20px;">
+        <div class="sectitle"><span class="bar"></span>ข้อมูลผู้ใช้งาน</div>
+        <div class="form-grid">
+          <div class="field"><label>ชื่อผู้ใช้งาน</label><input type="text" id="profileName" placeholder="เช่น นสต. สมชาย"></div>
+          <div class="field"><label>เป้าหมายการสอบ</label><input type="text" id="profileExamGoal" placeholder="เช่น สอบเข้า รร.นายสิบ"></div>
+          <div class="field"><label>วันที่สอบ</label><input type="date" id="profileExamDate"></div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="saveProfileBtn">บันทึกข้อมูล</button>
+      </div>
+      <div class="card">
+        <div class="sectitle"><span class="bar"></span>ตั้งเป้าหมายรายการทดสอบ</div>
+        <div class="form-grid" id="goalInputs"></div>
+        <button class="btn btn-primary btn-sm" id="saveGoalsBtn" style="margin-top:6px;">บันทึกเป้าหมาย</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="modal-bg" id="confirmModal">
+  <div class="modal">
+    <h3>ยืนยันการลบ</h3>
+    <p style="font-size:13.5px; color:var(--gray-400);">ต้องการลบข้อมูลบันทึกนี้หรือไม่? การกระทำนี้ไม่สามารถย้อนกลับได้</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost btn-sm" id="cancelDeleteBtn">ยกเลิก</button>
+      <button class="btn btn-danger btn-sm" id="confirmDeleteBtn">ลบข้อมูล</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+/* =========================================================
+   NSK OPS — Training Tracker
+   Vanilla JS SPA, persisted via window.storage (per-user)
+   ========================================================= */
+
+const TESTS = {
+  run1000:  { key:'run1000',  label:'วิ่ง 1000 เมตร', short:'1000m',  icon:'🏃', unit:'time', lowerBetter:true,  weight:0.25, bands:[240,270,300] },
+  run50:    { key:'run50',    label:'วิ่ง 50 เมตร',   short:'50m',    icon:'⚡', unit:'sec',  lowerBetter:true,  weight:0.20, bands:[7,8,9] },
+  swim25:   { key:'swim25',   label:'ว่ายน้ำ 25 เมตร', short:'ว่ายน้ำ', icon:'🏊', unit:'sec',  lowerBetter:true,  weight:0.20, bands:[18,21,24] },
+  shuttle:  { key:'shuttle',  label:'วิ่งเก็บของ',     short:'เก็บของ', icon:'🔄', unit:'sec',  lowerBetter:true,  weight:0.20, bands:[9,10,11] },
+  longjump: { key:'longjump', label:'กระโดดไกล',      short:'กระโดดไกล', icon:'🦘', unit:'m', lowerBetter:false, weight:0.15, bands:[2.60,2.40,2.20] },
+};
+const TEST_ORDER = ['run1000','run50','swim25','shuttle','longjump'];
+
+const BADGES = [
+  { id:'run430', icon:'🏅', label:'วิ่งต่ำกว่า 4:30', check: s => s.bestRun1000!=null && s.bestRun1000 < 270 },
+  { id:'sprint7', icon:'🏃', label:'Sprint < 7 วิ', check: s => s.bestRun50!=null && s.bestRun50 < 7 },
+  { id:'swim20', icon:'🏊', label:'ว่าย < 20 วิ', check: s => s.bestSwim25!=null && s.bestSwim25 < 20 },
+  { id:'days30', icon:'💪', label:'ฝึกครบ 30 วัน', check: s => s.totalDays >= 30 },
+  { id:'streak7', icon:'🔥', label:'ต่อเนื่อง 7 วัน', check: s => s.streak >= 7 },
+  { id:'ready90', icon:'⚡', label:'Ready For Exam', check: s => s.readiness >= 90 },
+];
+
+const CAUSES = ['พักผ่อนไม่เพียงพอ','ซ้อมหนักเกินไป','ความล้าสะสม','การฟื้นตัวไม่ดี','โภชนาการไม่เหมาะสม'];
+
+const COACH_PLANS = {
+  run1000: { title:'วิ่ง 1000 เมตร', drills:['Interval 400m x 6 พัก 90 วินาที','Long Run 5 km','Tempo Run','Core Training','Stretching หลังฝึก'] },
+  run50: { title:'วิ่ง 50 เมตร (Sprint)', drills:['Sprint 30m x 6','Sprint 40m x 5','Sprint 60m x 4','Hill Sprint 6 เที่ยว','Bounding Drill'] },
+  swim25: { title:'ว่ายน้ำ 25 เมตร', drills:['Kick Drill 4x50m','Pull Drill 4x50m','Breathing Drill','Endurance Swim 400m ต่อเนื่อง'] },
+  longjump: { title:'กระโดดไกล', drills:['Box Jump 4x8','Broad Jump 4x6','Jump Squat 4x10','Depth Jump 4x6'] },
+  shuttle: { title:'วิ่งเก็บของ (Shuttle Run)', drills:['Cone Drill','Agility Ladder','Zigzag Run','Side Shuffle'] },
+};
+
+/* ---------- state ---------- */
+let STATE = { profile:{name:'',examGoal:'',examDate:''}, records:[], goals:{}, achievements:[] };
+let editingId = null;
+let deleteTargetId = null;
+let graphTest = 'run1000';
+let graphRange = 'daily';
+let charts = {};
+
+// =============================
+// LocalStorage Storage System
+// =============================
+
+function loadKey(key, fallback) {
+    try {
+        const data = localStorage.getItem(key);
+        return data ? JSON.parse(data) : fallback;
+    } catch (e) {
+        console.error(e);
+        return fallback;
+    }
+}
+
+function saveKey(key, value) {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+        return true;
+    } catch (e) {
+        console.error(e);
+        return false;
+    }
+}
+
+function loadAll() {
+    STATE.profile = loadKey("profile", STATE.profile);
+    STATE.goals = loadKey("goals", STATE.goals);
+    STATE.records = loadKey("records", []);
+}
+
+function saveAll() {
+    saveKey("profile", STATE.profile);
+    saveKey("goals", STATE.goals);
+    saveKey("records", STATE.records);
+}
+/* ---------- utils ---------- */
+function uid(){ return 'r'+Date.now()+Math.random().toString(36).slice(2,7); }
+function todayStr(){ return new Date().toISOString().slice(0,10); }
+function fmtDateTH(d){
+  const dt = new Date(d+'T00:00:00');
+  return dt.toLocaleDateString('th-TH',{ day:'2-digit', month:'short', year:'2-digit' });
+}
+function fmtTime(sec){
+  if(sec==null || isNaN(sec)) return '—';
+  const m = Math.floor(sec/60), s = (sec%60);
+  return m>0 ? `${m}:${s.toFixed(2).padStart(5,'0')}` : `${s.toFixed(2)}s`;
+}
+function fmtVal(test,val){
+  if(val==null || val==='' || isNaN(val)) return '—';
+  if(test==='run1000') return fmtTime(val);
+  if(test==='longjump') return `${Number(val).toFixed(2)} m`;
+  return `${Number(val).toFixed(2)} s`;
+}
+function toast(msg, type=''){
+  const el = document.createElement('div');
+  el.className = 'toast'+(type==='err'?' err':'');
+  el.textContent = msg;
+  document.getElementById('toastWrap').appendChild(el);
+  setTimeout(()=>{ el.style.transition='.3s'; el.style.opacity='0'; el.style.transform='translateX(30px)'; setTimeout(()=>el.remove(),300); }, 3200);
+}
+function animateNumber(el, to, decimals=0, suffix=''){
+  const from = 0; const dur = 900; const start = performance.now();
+  function step(now){
+    const p = Math.min(1,(now-start)/dur);
+    const eased = 1-Math.pow(1-p,3);
+    const val = from + (to-from)*eased;
+    el.textContent = val.toFixed(decimals)+suffix;
+    if(p<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* ---------- scoring ---------- */
+function bandOf(test, val){
+  if(val==null || isNaN(val)) return null;
+  const t = TESTS[test];
+  const [b1,b2,b3] = t.bands;
+  if(t.lowerBetter){
+    if(val < b1) return {label:'Excellent', key:'excellent', score:100};
+    if(val < b2) return {label:'Good', key:'good', score:80};
+    if(val < b3) return {label:'Average', key:'average', score:60};
+    return {label:'Improve', key:'improve', score:40};
+  }else{
+    if(val > b1) return {label:'Excellent', key:'excellent', score:100};
+    if(val >= b2) return {label:'Good', key:'good', score:80};
+    if(val >= b3) return {label:'Average', key:'average', score:60};
+    return {label:'Improve', key:'improve', score:40};
+  }
+}
+function sortedRecords(){
+  return [...STATE.records].sort((a,b)=> a.date.localeCompare(b.date));
+}
+function latestValueFor(test){
+  const recs = sortedRecords().filter(r=> r[test]!=null && r[test]!=='');
+  if(!recs.length) return null;
+  return recs[recs.length-1][test];
+}
+function bestValueFor(test){
+  const recs = STATE.records.filter(r=> r[test]!=null && r[test]!=='');
+  if(!recs.length) return null;
+  const vals = recs.map(r=>Number(r[test]));
+  return TESTS[test].lowerBetter ? Math.min(...vals) : Math.max(...vals);
+}
+function avgValueFor(test){
+  const recs = STATE.records.filter(r=> r[test]!=null && r[test]!=='');
+  if(!recs.length) return null;
+  const vals = recs.map(r=>Number(r[test]));
+  return vals.reduce((a,b)=>a+b,0)/vals.length;
+}
+function overallScore(){
+  let totalW = 0, sum = 0;
+  TEST_ORDER.forEach(t=>{
+    const v = latestValueFor(t);
+    if(v!=null){
+      const b = bandOf(t, Number(v));
+      sum += b.score * TESTS[t].weight;
+      totalW += TESTS[t].weight;
+    }
+  });
+  if(totalW===0) return 0;
+  return Math.round(sum/totalW);
+}
+function overallReadiness(){
+  let cnt=0, sum=0;
+  TEST_ORDER.forEach(t=>{
+    const v = latestValueFor(t);
+    const goal = STATE.goals[t];
+    if(v!=null && goal){
+      let pct;
+      if(TESTS[t].lowerBetter) pct = Math.min(100, (goal/Number(v))*100);
+      else pct = Math.min(100, (Number(v)/goal)*100);
+      sum += Math.max(0,pct); cnt++;
+    }
+  });
+  if(cnt===0) return 0;
+  return Math.round(sum/cnt);
+}
+function gradeOf(score){
+  if(score>=90) return 'A'; if(score>=80) return 'B'; if(score>=70) return 'C'; if(score>=60) return 'D'; return 'F';
+}
+function starsOf(score){
+  const n = Math.max(1,Math.round(score/20));
+  return '★★★★★'.slice(0,n) + '☆☆☆☆☆'.slice(0,5-n);
+}
+function computeStreak(){
+  const days = [...new Set(STATE.records.map(r=>r.date))].sort().reverse();
+  if(!days.length) return 0;
+  let streak = 0;
+  let cursor = new Date(todayStr()+'T00:00:00');
+  const daySet = new Set(days);
+  // allow starting from today or yesterday
+  if(!daySet.has(todayStr())){
+    cursor.setDate(cursor.getDate()-1);
+    if(!daySet.has(cursor.toISOString().slice(0,10))) return 0;
+  }
+  while(daySet.has(cursor.toISOString().slice(0,10))){
+    streak++;
+    cursor.setDate(cursor.getDate()-1);
+  }
+  return streak;
+}
+function summaryStats(){
+  return {
+    bestRun1000: bestValueFor('run1000'), bestRun50: bestValueFor('run50'), bestSwim25: bestValueFor('swim25'),
+    totalDays: new Set(STATE.records.map(r=>r.date)).size,
+    streak: computeStreak(),
+    readiness: overallReadiness(),
+  };
+}
+
+/* ---------- nav ---------- */
+const PAGE_TITLES = { dashboard:['DASHBOARD','Overview'], record:['DATA ENTRY','บันทึกผลการฝึก'], graph:['ANALYTICS','กราฟพัฒนาการ'], coach:['AI COACH','โปรแกรมฝึกแนะนำ'], history:['ARCHIVE','ประวัติการฝึก'], reports:['REPORT','รายงานผลการฝึก'], goals:['CONFIG','ตั้งค่าเป้าหมาย'] };
+function goPage(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('active', n.dataset.page===page));
+  document.getElementById('pageEyebrow').textContent = PAGE_TITLES[page][0];
+  document.getElementById('pageTitle').textContent = PAGE_TITLES[page][1];
+  document.getElementById('sidebar').classList.remove('open');
+  if(page==='dashboard') renderDashboard();
+  if(page==='graph') renderGraph();
+  if(page==='coach') renderCoach();
+  if(page==='history') renderHistory();
+  if(page==='reports') renderReports();
+  if(page==='goals') renderGoalsPage();
+  if(page==='record') renderRecordPage();
+}
+document.getElementById('navgroup').addEventListener('click', e=>{
+  const item = e.target.closest('.navitem'); if(!item) return;
+  goPage(item.dataset.page);
+});
+document.getElementById('hamburger').addEventListener('click', ()=> document.getElementById('sidebar').classList.toggle('open'));
+document.getElementById('quickRecordBtn').addEventListener('click', ()=> goPage('record'));
+
+/* ---------- DASHBOARD ---------- */
+function renderNotifications(){
+  const area = document.getElementById('notifArea'); area.innerHTML='';
+  const notes = [];
+  if(!STATE.records.some(r=>r.date===todayStr())){
+    notes.push({type:'warn', text:'⚠ วันนี้ยังไม่ได้บันทึกผลการฝึก'});
+  }
+  if(STATE.profile.examDate){
+    const days = Math.ceil((new Date(STATE.profile.examDate) - new Date(todayStr()))/86400000);
+    if(days>=0) notes.push({type:'info', text:`⏱ เหลืออีก ${days} วันถึงวันสอบ`});
+  }
+  if(window.__newRecordFlag){ notes.push({type:'good', text:'🎉 คุณทำลายสถิติใหม่!'}); window.__newRecordFlag=false; }
+  notes.forEach(n=>{
+    const d = document.createElement('div'); d.className='notif '+n.type; d.textContent = n.text; area.appendChild(d);
+  });
+}
+function renderDashboard(){
+  renderNotifications();
+  const s = summaryStats();
+  const score = overallScore(); const readiness = overallReadiness(); const grade = gradeOf(score);
+  document.getElementById('dUserName').textContent = STATE.profile.name || 'นสต.';
+  document.getElementById('dExamGoal').textContent = STATE.profile.examGoal || '—';
+  const recs = sortedRecords();
+  document.getElementById('dLastTrain').textContent = recs.length ? fmtDateTH(recs[recs.length-1].date) : '—';
+  document.getElementById('dTotalDays').textContent = s.totalDays;
+  document.getElementById('dStreak').textContent = s.streak + ' 🔥';
+  document.getElementById('dScore').textContent = score;
+  document.getElementById('dStars').textContent = starsOf(score);
+  document.getElementById('gradeText').textContent = 'Grade '+grade;
+  animateNumber(document.getElementById('ringText'), readiness, 0, '%');
+  const circumference = 2*Math.PI*86;
+  const offset = circumference - (readiness/100)*circumference;
+  const ring = document.getElementById('ringProgress');
+  setTimeout(()=>{ ring.style.transition='stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)'; ring.setAttribute('stroke-dasharray', circumference); ring.style.strokeDashoffset = offset; },50);
+
+  // examCountdown pill
+  const pill = document.getElementById('examCountdown');
+  if(STATE.profile.examDate){
+    const days = Math.ceil((new Date(STATE.profile.examDate) - new Date(todayStr()))/86400000);
+    pill.textContent = days>=0 ? `⏱ เหลืออีก ${days} วันถึงวันสอบ` : `⏱ ผ่านวันสอบแล้ว`;
+  } else pill.textContent = '⏱ ยังไม่ตั้งวันสอบ';
+
+  // stat cards per test
+  const wrap = document.getElementById('statCards'); wrap.innerHTML='';
+  TEST_ORDER.forEach(t=>{
+    const info = TESTS[t];
+    const latest = latestValueFor(t); const best = bestValueFor(t);
+    const recs2 = sortedRecords().filter(r=>r[t]!=null && r[t]!=='');
+    let trendHtml = '<span class="trend flat">→ คงที่</span>';
+    if(recs2.length>=2){
+      const cur = Number(recs2[recs2.length-1][t]); const prev = Number(recs2[recs2.length-2][t]);
+      const better = info.lowerBetter ? cur<prev : cur>prev;
+      const same = cur===prev;
+      if(!same) trendHtml = better ? '<span class="trend up">↑ ดีขึ้น</span>' : '<span class="trend down">↓ แย่ลง</span>';
+    }
+    const div = document.createElement('div');
+    div.className = 'card stat-card card-hover';
+    div.innerHTML = `
+      <div class="stat-top"><div class="stat-ic">${info.icon}</div>${trendHtml}</div>
+      <div class="stat-label">${info.label}</div>
+      <div class="stat-value">${fmtVal(t, latest)}</div>
+      <div class="stat-sub">Best: ${fmtVal(t, best)}</div>`;
+    wrap.appendChild(div);
+  });
+
+  // badges
+  const stats = { ...s };
+  const badgeRow = document.getElementById('badgeRow'); badgeRow.innerHTML='';
+  const unlocked = new Set(STATE.achievements);
+  BADGES.forEach(b=>{
+    const isUnlocked = b.check(stats) || unlocked.has(b.id);
+    if(isUnlocked && !unlocked.has(b.id)){ unlocked.add(b.id); saveKey('achievements',[...unlocked]); toast('ปลดล็อกความสำเร็จใหม่: '+b.label); }
+    const d = document.createElement('div'); d.className='badge'+(isUnlocked?' unlocked':'');
+    d.innerHTML = `<span class="bi">${b.icon}</span>${b.label}`;
+    badgeRow.appendChild(d);
+  });
+  STATE.achievements = [...unlocked];
+
+  // overall trend chart
+  const labels = sortedRecords().map(r=>fmtDateTH(r.date));
+  const scores = sortedRecords().map(r=>{
+    let totalW=0,sum=0;
+    TEST_ORDER.forEach(t=>{ if(r[t]!=null && r[t]!==''){ const b=bandOf(t,Number(r[t])); sum+=b.score*TESTS[t].weight; totalW+=TESTS[t].weight; } });
+    return totalW? Math.round(sum/totalW):null;
+  });
+  drawLineChart('overallTrendChart', labels, [{label:'Overall Score', data:scores, color:'#7fd99a'}]);
+}
+
+/* ---------- RECORD ---------- */
+function renderRecordPage(){
+  document.getElementById('recordDate').value = todayStr();
+  const wrap = document.getElementById('testInputs'); wrap.innerHTML='';
+  TEST_ORDER.forEach(t=>{
+    const info = TESTS[t];
+    const card = document.createElement('div'); card.className='test-card';
+    if(t==='run1000'){
+      card.innerHTML = `<h4>${info.icon} ${info.label}</h4>
+        <div class="field-row">
+          <div class="field"><label>นาที</label><input type="number" min="0" id="in_${t}_min" placeholder="4"></div>
+          <div class="field"><label>วินาที</label><input type="number" min="0" max="59" step="0.01" id="in_${t}_sec" placeholder="30"></div>
+        </div>`;
+    }else{
+      const unitLabel = info.unit==='m' ? 'เมตร' : 'วินาที';
+      card.innerHTML = `<h4>${info.icon} ${info.label}</h4>
+        <div class="field"><label>${unitLabel}</label><input type="number" min="0" step="0.01" id="in_${t}" placeholder="0.00"></div>`;
+    }
+    wrap.appendChild(card);
+  });
+  document.getElementById('autoAnalysisCard').style.display='none';
+  editingId = null;
+}
+function collectFormRecord(){
+  const date = document.getElementById('recordDate').value || todayStr();
+  const rec = { id: editingId || uid(), date };
+  const min = parseFloat(document.getElementById('in_run1000_min').value);
+  const sec = parseFloat(document.getElementById('in_run1000_sec').value);
+  rec.run1000 = (!isNaN(min)||!isNaN(sec)) ? (isNaN(min)?0:min*60) + (isNaN(sec)?0:sec) : null;
+  ['run50','swim25','shuttle','longjump'].forEach(t=>{
+    const v = parseFloat(document.getElementById('in_'+t).value);
+    rec[t] = isNaN(v) ? null : v;
+  });
+  return rec;
+}
+async function saveRecord(){
+  const rec = collectFormRecord();
+  const hasAny = TEST_ORDER.some(t=> rec[t]!=null);
+  if(!hasAny){ toast('กรุณากรอกผลการฝึกอย่างน้อย 1 รายการ','err'); return; }
+
+  const prevRecords = sortedRecords().filter(r=>r.id!==rec.id);
+  const idx = STATE.records.findIndex(r=>r.id===rec.id);
+  if(idx>=0) STATE.records[idx] = rec; else STATE.records.push(rec);
+  await saveKey('records', STATE.records);
+
+  // check new personal best
+  let newBest = false;
+  TEST_ORDER.forEach(t=>{
+    if(rec[t]==null) return;
+    const others = STATE.records.filter(r=>r.id!==rec.id && r[t]!=null).map(r=>Number(r[t]));
+    if(!others.length) return;
+    const bestOther = TESTS[t].lowerBetter ? Math.min(...others) : Math.max(...others);
+    if(TESTS[t].lowerBetter ? rec[t]<bestOther : rec[t]>bestOther) newBest = true;
+  });
+  if(newBest) window.__newRecordFlag = true;
+
+  toast('บันทึกผลการฝึกเรียบร้อย ✅');
+  renderAutoAnalysis(rec, prevRecords);
+  editingId = null;
+}
+function renderAutoAnalysis(rec, prevRecords){
+  const card = document.getElementById('autoAnalysisCard');
+  let html = `<div class="sectitle"><span class="bar"></span>AI วิเคราะห์อัตโนมัติ</div>`;
+  let any = false;
+  TEST_ORDER.forEach(t=>{
+    if(rec[t]==null) return;
+    const prevList = prevRecords.filter(r=>r[t]!=null);
+    if(!prevList.length) return;
+    const prev = prevList[prevList.length-1];
+    const cur = Number(rec[t]), old = Number(prev[t]);
+    const diff = Math.abs(cur-old);
+    const better = TESTS[t].lowerBetter ? cur<old : cur>old;
+    const same = cur===old;
+    any = true;
+    html += `<div style="padding:12px 0; border-bottom:1px solid var(--line);">
+      <div style="font-weight:600; margin-bottom:6px;">${TESTS[t].icon} ${TESTS[t].label}</div>
+      <div style="font-size:13px; color:var(--gray-300);">วันนี้ <b>${fmtVal(t,cur)}</b> · ครั้งก่อน <b>${fmtVal(t,old)}</b></div>`;
+    if(same){
+      html += `<div class="trend flat" style="margin-top:6px; display:inline-flex;">→ คงที่</div>`;
+    }else if(better){
+      html += `<div class="trend up" style="margin-top:6px; display:inline-flex;">↑ ดีขึ้น ${diff.toFixed(2)} ${TESTS[t].unit==='m'?'m':'วินาที'}</div>
+        <div style="font-size:12.5px; color:var(--gray-500); margin-top:5px;">แนวโน้ม: กำลังพัฒนาอย่างต่อเนื่อง</div>`;
+    }else{
+      const causes = [...CAUSES].sort(()=>0.5-Math.random()).slice(0,2);
+      html += `<div class="trend down" style="margin-top:6px; display:inline-flex;">↓ ช้าลง ${diff.toFixed(2)} ${TESTS[t].unit==='m'?'m':'วินาที'}</div>
+        <div style="font-size:12.5px; color:var(--gray-500); margin-top:5px;">อาจเกิดจาก: ${causes.join(', ')}</div>`;
+    }
+    html += `</div>`;
+  });
+  if(!any){ html += `<p style="color:var(--gray-500); font-size:13px;">ยังไม่มีข้อมูลก่อนหน้าเพื่อเปรียบเทียบ นี่คือบันทึกแรกของคุณ 🎯</p>`; }
+  card.innerHTML = html;
+  card.style.display='block';
+}
+document.getElementById('saveRecordBtn').addEventListener('click', saveRecord);
+document.getElementById('clearRecordBtn').addEventListener('click', renderRecordPage);
+
+/* ---------- GRAPH ---------- */
+function buildGraphSeg(){
+  const seg = document.getElementById('graphTestSeg'); seg.innerHTML='';
+  TEST_ORDER.forEach(t=>{
+    const b = document.createElement('button'); b.textContent = TESTS[t].short; b.dataset.test = t;
+    if(t===graphTest) b.classList.add('active');
+    seg.appendChild(b);
+  });
+}
+document.getElementById('graphTestSeg').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  graphTest = b.dataset.test; buildGraphSeg(); renderGraph();
+});
+document.getElementById('graphRangeSeg').addEventListener('click', e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  graphRange = b.dataset.range;
+  document.querySelectorAll('#graphRangeSeg button').forEach(x=>x.classList.toggle('active', x===b));
+  renderGraph();
+});
+function groupRecords(test, range){
+  const recs = sortedRecords().filter(r=>r[test]!=null && r[test]!=='');
+  if(range==='daily') return { labels: recs.map(r=>fmtDateTH(r.date)), values: recs.map(r=>Number(r[test])) };
+  const groups = {};
+  recs.forEach(r=>{
+    const d = new Date(r.date+'T00:00:00');
+    let key;
+    if(range==='weekly'){
+      const onejan = new Date(d.getFullYear(),0,1);
+      const week = Math.ceil((((d-onejan)/86400000)+onejan.getDay()+1)/7);
+      key = `สัปดาห์ ${week}/${d.getFullYear()}`;
+    }else{
+      key = d.toLocaleDateString('th-TH',{month:'short',year:'2-digit'});
+    }
+    if(!groups[key]) groups[key]=[];
+    groups[key].push(Number(r[test]));
+  });
+  const labels = Object.keys(groups);
+  const values = labels.map(k=>{ const arr=groups[k]; return arr.reduce((a,b)=>a+b,0)/arr.length; });
+  return {labels, values};
+}
+function renderGraph(){
+  buildGraphSeg();
+  const {labels, values} = groupRecords(graphTest, graphRange);
+  drawLineChart('mainGraphChart', labels, [{label:TESTS[graphTest].label, data:values, color:'#7fd99a'}], true);
+
+  const latest = latestValueFor(graphTest); const best = bestValueFor(graphTest); const avg = avgValueFor(graphTest);
+  const recs = sortedRecords().filter(r=>r[graphTest]!=null);
+  let devPct = null;
+  if(recs.length>=2){
+    const first = Number(recs[0][graphTest]); const last = Number(recs[recs.length-1][graphTest]);
+    devPct = TESTS[graphTest].lowerBetter ? ((first-last)/first*100) : ((last-first)/first*100);
+  }
+  const wrap = document.getElementById('graphStats'); wrap.innerHTML='';
+  const items = [
+    ['เวลา/ค่าล่าสุด', fmtVal(graphTest, latest)],
+    ['ค่าที่ดีที่สุด', fmtVal(graphTest, best)],
+    ['ค่าเฉลี่ย', fmtVal(graphTest, avg)],
+    ['% พัฒนา', devPct==null? '—' : (devPct>=0?'+':'')+devPct.toFixed(1)+'%'],
+  ];
+  items.forEach(([k,v])=>{
+    const d = document.createElement('div'); d.className='card stat-card';
+    d.innerHTML = `<div class="stat-label">${k}</div><div class="stat-value" style="font-size:22px;">${v}</div>`;
+    wrap.appendChild(d);
+  });
+}
+
+/* ---------- chart helper ---------- */
+function drawLineChart(canvasId, labels, series, invertHint){
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  if(charts[canvasId]) charts[canvasId].destroy();
+  if(!labels.length){
+    charts[canvasId] = null;
+    ctx.clearRect(0,0,9999,9999);
+    return;
+  }
+  charts[canvasId] = new Chart(ctx, {
+    type:'line',
+    data:{ labels, datasets: series.map(s=>({
+      label:s.label, data:s.data, borderColor:s.color, backgroundColor:s.color+'22',
+      tension:.35, fill:true, pointRadius:4, pointHoverRadius:6, pointBackgroundColor:s.color, borderWidth:2.5
+    })) },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      animation:{ duration:900, easing:'easeOutCubic' },
+      plugins:{ legend:{display:series.length>1, labels:{color:'#a7b0c0', font:{family:'Noto Sans Thai'}}},
+        tooltip:{ backgroundColor:'#0e1524', borderColor:'rgba(255,255,255,0.1)', borderWidth:1, titleFont:{family:'Noto Sans Thai'}, bodyFont:{family:'Noto Sans Thai'}, padding:10 } },
+      scales:{
+        x:{ ticks:{color:'#7c8699', font:{family:'Noto Sans Thai', size:11}}, grid:{color:'rgba(255,255,255,0.04)'} },
+        y:{ ticks:{color:'#7c8699', font:{family:'Noto Sans Thai', size:11}}, grid:{color:'rgba(255,255,255,0.06)'} }
+      }
+    }
+  });
+}
+
+/* ---------- AI COACH ---------- */
+function renderCoach(){
+  const s = summaryStats();
+  const weakTests = TEST_ORDER.map(t=>{
+    const v = latestValueFor(t); if(v==null) return null;
+    const b = bandOf(t, Number(v));
+    return {t, score:b.score};
+  }).filter(Boolean).sort((a,b)=>a.score-b.score);
+  const summary = document.getElementById('coachSummary');
+  if(weakTests.length){
+    summary.textContent = `📊 จุดที่ควรพัฒนามากที่สุดตอนนี้คือ "${TESTS[weakTests[0].t].label}" — ระบบแนะนำโปรแกรมฝึกเฉพาะด้านให้ด้านล่าง`;
+  }else{
+    summary.textContent = 'ยังไม่มีข้อมูลเพียงพอ กรุณาบันทึกผลการฝึกอย่างน้อย 1 ครั้งเพื่อรับคำแนะนำ';
+  }
+  if(s.streak===0 && STATE.records.length>2){
+    const notif = document.createElement('div');
+  }
+  const grid = document.getElementById('coachGrid'); grid.innerHTML='';
+  TEST_ORDER.forEach(t=>{
+    const plan = COACH_PLANS[t];
+    const goal = STATE.goals[t];
+    const div = document.createElement('div'); div.className='card coach-card card-hover';
+    div.innerHTML = `<h4>${TESTS[t].icon} ${plan.title}</h4>
+      <div class="goal-line">เป้าหมาย: ${goal? fmtVal(t, goal) : 'ยังไม่ตั้งเป้าหมาย'}</div>
+      <ul class="drill-list">${plan.drills.map(d=>`<li>${d}</li>`).join('')}</ul>`;
+    grid.appendChild(div);
+  });
+  // recovery day suggestion
+  const recentDrop = checkRecoveryNeeded();
+  if(recentDrop){
+    const rec = document.createElement('div'); rec.className='card';
+    rec.style.gridColumn='1/-1';
+    rec.innerHTML = `<div class="notif warn" style="margin:0;">🛌 ระบบตรวจพบผลการฝึกลดลงต่อเนื่อง แนะนำให้พัก (Recovery Day) 1-2 วัน เพื่อฟื้นฟูร่างกายก่อนฝึกต่อ</div>`;
+    grid.appendChild(rec);
+  }
+}
+function checkRecoveryNeeded(){
+  let dropCount = 0;
+  TEST_ORDER.forEach(t=>{
+    const recs = sortedRecords().filter(r=>r[t]!=null);
+    if(recs.length<3) return;
+    const last3 = recs.slice(-3).map(r=>Number(r[t]));
+    let declining = true;
+    for(let i=1;i<last3.length;i++){
+      const worse = TESTS[t].lowerBetter ? last3[i] <= last3[i-1] : last3[i] >= last3[i-1];
+      if(worse) declining = false;
+    }
+    if(declining) dropCount++;
+  });
+  return dropCount>=2;
+}
+
+/* ---------- HISTORY ---------- */
+function populateMonthFilter(){
+  const sel = document.getElementById('historyMonthFilter');
+  const months = [...new Set(STATE.records.map(r=>r.date.slice(0,7)))].sort().reverse();
+  sel.innerHTML = '<option value="">ทุกเดือน</option>' + months.map(m=>{
+    const d = new Date(m+'-01');
+    return `<option value="${m}">${d.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</option>`;
+  }).join('');
+}
+function renderHistory(){
+  populateMonthFilter();
+  const body = document.getElementById('historyBody');
+  const searchVal = document.getElementById('historySearch').value.trim();
+  const monthVal = document.getElementById('historyMonthFilter').value;
+  let recs = [...STATE.records].sort((a,b)=>b.date.localeCompare(a.date));
+  if(monthVal) recs = recs.filter(r=>r.date.startsWith(monthVal));
+  if(searchVal) recs = recs.filter(r=>fmtDateTH(r.date).includes(searchVal) || r.date.includes(searchVal));
+
+  if(!recs.length){
+    body.innerHTML = `<tr><td colspan="8"><div class="empty"><div class="ei">🗂</div>ยังไม่มีข้อมูลการฝึก</div></td></tr>`;
+    return;
+  }
+  body.innerHTML = recs.map(r=>{
+    let totalW=0,sum=0;
+    TEST_ORDER.forEach(t=>{ if(r[t]!=null && r[t]!==''){ const b=bandOf(t,Number(r[t])); sum+=b.score*TESTS[t].weight; totalW+=TESTS[t].weight; } });
+    const score = totalW? Math.round(sum/totalW): null;
+    const scoreBand = score!=null ? (score>=90?'excellent':score>=70?'good':score>=50?'average':'improve') : null;
+    return `<tr>
+      <td>${fmtDateTH(r.date)}</td>
+      <td>${fmtVal('run1000', r.run1000)}</td>
+      <td>${fmtVal('run50', r.run50)}</td>
+      <td>${fmtVal('swim25', r.swim25)}</td>
+      <td>${fmtVal('shuttle', r.shuttle)}</td>
+      <td>${fmtVal('longjump', r.longjump)}</td>
+      <td>${score!=null ? `<span class="tag ${scoreBand}">${score}</span>` : '—'}</td>
+      <td>
+        <button class="icon-btn" onclick="editRecord('${r.id}')">✎</button>
+        <button class="icon-btn" onclick="askDelete('${r.id}')">🗑</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+window.editRecord = function(id){
+  const r = STATE.records.find(x=>x.id===id); if(!r) return;
+  editingId = id;
+  goPage('record');
+  setTimeout(()=>{
+    document.getElementById('recordDate').value = r.date;
+    if(r.run1000!=null){
+      document.getElementById('in_run1000_min').value = Math.floor(r.run1000/60);
+      document.getElementById('in_run1000_sec').value = (r.run1000%60).toFixed(2);
+    }
+    ['run50','swim25','shuttle','longjump'].forEach(t=>{ if(r[t]!=null) document.getElementById('in_'+t).value = r[t]; });
+    toast('กำลังแก้ไขข้อมูลวันที่ '+fmtDateTH(r.date));
+  },50);
+};
+window.askDelete = function(id){ deleteTargetId = id; document.getElementById('confirmModal').classList.add('show'); };
+document.getElementById('cancelDeleteBtn').addEventListener('click', ()=>{ deleteTargetId=null; document.getElementById('confirmModal').classList.remove('show'); });
+document.getElementById('confirmDeleteBtn').addEventListener('click', async ()=>{
+  STATE.records = STATE.records.filter(r=>r.id!==deleteTargetId);
+  await saveKey('records', STATE.records);
+  document.getElementById('confirmModal').classList.remove('show');
+  toast('ลบข้อมูลเรียบร้อย');
+  renderHistory();
+});
+document.getElementById('historySearch').addEventListener('input', renderHistory);
+document.getElementById('historyMonthFilter').addEventListener('change', renderHistory);
+
+function exportCsv(){
+  const rows = [['วันที่','1000m(s)','50m(s)','ว่ายน้ำ25m(s)','เก็บของ(s)','กระโดดไกล(m)']];
+  sortedRecords().forEach(r=> rows.push([r.date, r.run1000??'', r.run50??'', r.swim25??'', r.shuttle??'', r.longjump??'']));
+  const csv = rows.map(row=>row.join(',')).join('\n');
+  const blob = new Blob(["\uFEFF"+csv], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='nsk_training_history.csv'; a.click();
+  URL.revokeObjectURL(url);
+  toast('ดาวน์โหลด CSV เรียบร้อย');
+}
+document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+document.getElementById('exportPdfBtn').addEventListener('click', ()=>{ toast('กำลังเปิดหน้าต่างพิมพ์ PDF...'); setTimeout(()=>window.print(),400); });
+
+/* ---------- REPORTS ---------- */
+function renderReports(){
+  const score = overallScore(); const readiness = overallReadiness(); const grade = gradeOf(score);
+  document.getElementById('repReadiness').textContent = readiness+'%';
+  document.getElementById('repScore').textContent = score;
+  document.getElementById('repGrade').textContent = grade;
+
+  const evals = TEST_ORDER.map(t=>{
+    const v = latestValueFor(t); if(v==null) return null;
+    return {t, band: bandOf(t, Number(v))};
+  }).filter(Boolean);
+  const strengths = evals.filter(e=>e.band.score>=80);
+  const weaknesses = evals.filter(e=>e.band.score<80).sort((a,b)=>a.band.score-b.band.score);
+
+  document.getElementById('repStrength').innerHTML = strengths.length ? strengths.map(e=>`<li>${TESTS[e.t].label} — ${e.band.label}</li>`).join('') : '<li>ยังไม่มีจุดแข็งที่โดดเด่น เริ่มบันทึกผลเพื่อดูการวิเคราะห์</li>';
+  document.getElementById('repWeakness').innerHTML = weaknesses.length ? weaknesses.map(e=>`<li>${TESTS[e.t].label} — ${e.band.label}</li>`).join('') : '<li>ยอดเยี่ยม! ไม่มีจุดอ่อนที่ต้องพัฒนาเร่งด่วน</li>';
+
+  let rec = '';
+  if(weaknesses.length){
+    rec = `ควรเน้นพัฒนา ${weaknesses.slice(0,2).map(e=>TESTS[e.t].label).join(' และ ')} เป็นลำดับแรก โดยใช้โปรแกรมฝึกจากหน้า AI Coach อย่างสม่ำเสมอ 3-4 ครั้งต่อสัปดาห์ พร้อมพักผ่อนให้เพียงพอเพื่อการฟื้นฟูร่างกาย`;
+  }else if(evals.length){
+    rec = 'ภาพรวมสมรรถภาพอยู่ในเกณฑ์ดีมาก ให้รักษาความสม่ำเสมอในการฝึกและติดตามผลอย่างต่อเนื่องจนถึงวันสอบ';
+  }else{
+    rec = 'เริ่มบันทึกผลการฝึกเพื่อให้ระบบวิเคราะห์และให้คำแนะนำเฉพาะบุคคล';
+  }
+  document.getElementById('repRecommend').textContent = rec;
+
+  // weekly / monthly summary
+  const now = new Date();
+  const weekAgo = new Date(now); weekAgo.setDate(now.getDate()-7);
+  const monthAgo = new Date(now); monthAgo.setMonth(now.getMonth()-1);
+  const weekRecs = STATE.records.filter(r=> new Date(r.date) >= weekAgo);
+  const monthRecs = STATE.records.filter(r=> new Date(r.date) >= monthAgo);
+  document.getElementById('repWeekly').innerHTML = `ฝึกไปแล้ว <b>${new Set(weekRecs.map(r=>r.date)).size}</b> วัน ในช่วง 7 วันที่ผ่านมา<br>บันทึกทั้งหมด <b>${weekRecs.length}</b> รายการ`;
+  document.getElementById('repMonthly').innerHTML = `ฝึกไปแล้ว <b>${new Set(monthRecs.map(r=>r.date)).size}</b> วัน ในช่วง 30 วันที่ผ่านมา<br>บันทึกทั้งหมด <b>${monthRecs.length}</b> รายการ`;
+}
+
+/* ---------- GOALS ---------- */
+function renderGoalsPage(){
+  document.getElementById('profileName').value = STATE.profile.name || '';
+  document.getElementById('profileExamGoal').value = STATE.profile.examGoal || '';
+  document.getElementById('profileExamDate').value = STATE.profile.examDate || '';
+
+  const wrap = document.getElementById('goalInputs'); wrap.innerHTML='';
+  TEST_ORDER.forEach(t=>{
+    const info = TESTS[t];
+    const div = document.createElement('div'); div.className='field';
+    const unitLabel = t==='run1000' ? 'วินาที (เช่น 240 = 4:00)' : (info.unit==='m'?'เมตร':'วินาที');
+    div.innerHTML = `<label>${info.icon} ${info.label} — เป้าหมาย (${unitLabel})</label>
+      <input type="number" step="0.01" id="goal_${t}" value="${STATE.goals[t]??''}">`;
+    wrap.appendChild(div);
+  });
+}
+document.getElementById('saveProfileBtn').addEventListener('click', async ()=>{
+  STATE.profile = {
+    name: document.getElementById('profileName').value.trim() || 'นสต. ผู้ฝึก',
+    examGoal: document.getElementById('profileExamGoal').value.trim(),
+    examDate: document.getElementById('profileExamDate').value,
+  };
+  await saveKey('profile', STATE.profile);
+  toast('บันทึกข้อมูลผู้ใช้งานเรียบร้อย');
+});
+document.getElementById('saveGoalsBtn').addEventListener('click', async ()=>{
+  TEST_ORDER.forEach(t=>{
+    const v = parseFloat(document.getElementById('goal_'+t).value);
+    if(!isNaN(v)) STATE.goals[t] = v;
+  });
+  await saveKey('goals', STATE.goals);
+  toast('บันทึกเป้าหมายเรียบร้อย');
+});
+
+/* ---------- INIT ---------- */
+async function init(){
+  loadAll();
+  goPage('dashboard');
+}
+init();
+</script>
+</body>
+</html>
